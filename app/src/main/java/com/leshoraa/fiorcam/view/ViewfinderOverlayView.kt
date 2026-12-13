@@ -215,40 +215,41 @@ class ViewfinderOverlayView @JvmOverloads constructor(
         var b = h
 
         spiralPath.reset()
+        spiralPath.moveTo(l, t)
         for (step in 0 until 7) {
             val rw = r - l
             val rh = b - t
             when (step % 4) {
                 0 -> {
                     val splitY = t + rh * invPhi
+                    val boxH = splitY - t
                     canvas.drawLine(l, splitY, r, splitY, gridPaint)
-                    arcRect.set(l, t, r + rw, splitY + (splitY - t))
-                    if (step == 0) spiralPath.moveTo(l, splitY)
-                    spiralPath.arcTo(arcRect, 180f, 90f, false)
+                    arcRect.set(l - rw, t, r, splitY + boxH)
+                    spiralPath.arcTo(arcRect, 270f, 90f, false)
                     t = splitY
                 }
                 1 -> {
                     val splitX = r - rw * invPhi
-                    canvas.drawLine(splitX, t, splitX, b, gridPaint)
                     val boxW = r - splitX
-                    arcRect.set(splitX - boxW, t, r, b + rh)
-                    spiralPath.arcTo(arcRect, 270f, 90f, false)
+                    canvas.drawLine(splitX, t, splitX, b, gridPaint)
+                    arcRect.set(splitX - boxW, t - rh, r, b)
+                    spiralPath.arcTo(arcRect, 0f, 90f, false)
                     r = splitX
                 }
                 2 -> {
                     val splitY = b - rh * invPhi
-                    canvas.drawLine(l, splitY, r, splitY, gridPaint)
                     val boxH = b - splitY
-                    arcRect.set(l - rw, splitY - boxH, r, b)
-                    spiralPath.arcTo(arcRect, 0f, 90f, false)
+                    canvas.drawLine(l, splitY, r, splitY, gridPaint)
+                    arcRect.set(l, splitY - boxH, r + rw, b)
+                    spiralPath.arcTo(arcRect, 90f, 90f, false)
                     b = splitY
                 }
                 3 -> {
                     val splitX = l + rw * invPhi
-                    canvas.drawLine(splitX, t, splitX, b, gridPaint)
                     val boxW = splitX - l
-                    arcRect.set(l, t - rh, splitX + boxW, b)
-                    spiralPath.arcTo(arcRect, 90f, 90f, false)
+                    canvas.drawLine(splitX, t, splitX, b, gridPaint)
+                    arcRect.set(l, t, splitX + boxW, b + rh)
+                    spiralPath.arcTo(arcRect, 180f, 90f, false)
                     l = splitX
                 }
             }
