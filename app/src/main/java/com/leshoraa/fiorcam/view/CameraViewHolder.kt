@@ -366,10 +366,10 @@ class CameraViewHolder(private val activity: Activity) {
             zoomActivePill.animate().cancel()
             zoomActivePill.animate()
                 .translationX(targetTx)
-                .setDuration(if (fastPill) 260L else if (isRecording) 580L else 520L)
+                .setDuration(if (fastPill) 260L else if (isRecording) 520L else 460L)
                 .setInterpolator(
                     if (fastPill) PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
-                    else PathInterpolator(0.32f, 0f, 0.20f, 1f)
+                    else PathInterpolator(0.24f, 0f, 0.20f, 1f)
                 )
                 .withLayer()
                 .start()
