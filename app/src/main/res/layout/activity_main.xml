@@ -1,0 +1,533 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 FioRed OS - Created by Fioren (Leshoraa) -->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/fiored_obsidian">
+
+    <FrameLayout
+        android:id="@+id/viewfinder_container"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/fiored_black"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <FrameLayout
+            android:id="@+id/preview_clip_box"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            android:clipChildren="true"
+            android:clipToPadding="true">
+
+            <TextureView
+                android:id="@+id/camera_preview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center" />
+        </FrameLayout>
+
+        <com.leshoraa.fiorcam.view.ViewfinderOverlayView
+            android:id="@+id/viewfinder_overlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+
+        <!-- Subtle shutter flash feedback -->
+        <View
+            android:id="@+id/shutter_flash"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0"
+            android:background="@color/fiored_white" />
+
+        <!-- Countdown Overlay -->
+        <TextView
+            android:id="@+id/tv_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="3"
+            android:textColor="@color/fiored_white"
+            android:textSize="84sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Top Control Bar: (Flash) [16:9] [HDR · EIS] [720p 30] (Timer) (Gear) -->
+    <FrameLayout
+        android:id="@+id/top_bar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        android:clipChildren="false"
+        android:elevation="6dp"
+        android:paddingStart="10dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="10dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- Full-Width Header Row (match_parent) -->
+        <LinearLayout
+            android:id="@+id/header_buttons_group"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_gravity="start|center_vertical"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- 1. Flash Circle -->
+            <ImageButton
+                android:id="@+id/btn_flash"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_circle_dark"
+                android:contentDescription="Flash"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_flash_off" />
+
+            <Space android:layout_width="7dp" android:layout_height="1dp" />
+
+            <!-- 2. Combined Ratio | HDR Capsule Pill (balanced compact width) -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_weight="1.35"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+
+                <TextView
+                    android:id="@+id/btn_ratio"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="16:9"
+                    android:textColor="@color/fiored_white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_hdr"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="HDR"
+                    android:textColor="@color/fiored_muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <Space android:layout_width="7dp" android:layout_height="1dp" />
+
+            <!-- 4. Standalone EIS Icon Circle -->
+            <ImageButton
+                android:id="@+id/btn_eis"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_circle_dark"
+                android:contentDescription="Stabilization"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_eis_on" />
+
+            <Space android:layout_width="7dp" android:layout_height="1dp" />
+
+            <!-- 4. Standalone Quality Pill -->
+            <TextView
+                android:id="@+id/btn_quality"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_weight="1.15"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="720p 30"
+                android:textColor="@color/fiored_white"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <Space
+                android:id="@+id/space_after_quality"
+                android:layout_width="7dp"
+                android:layout_height="1dp" />
+
+            <!-- 5. Standalone Timer Circle (right to the left of Gear) -->
+            <FrameLayout
+                android:id="@+id/btn_timer_wrap"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_circle_dark">
+
+                <ImageView
+                    android:id="@+id/icon_timer"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_timer" />
+
+                <TextView
+                    android:id="@+id/tv_timer_badge"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="3s"
+                    android:textColor="@color/fiored_white"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <Space android:layout_width="7dp" android:layout_height="1dp" />
+
+            <!-- 6. Standalone Settings Circle -->
+            <ImageButton
+                android:id="@+id/btn_settings"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_circle_dark"
+                android:contentDescription="Settings"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_settings" />
+        </LinearLayout>
+
+        <!-- Inline 38dp-tall Save Progress + Animated Checkmark right beside Settings gear -->
+        <com.leshoraa.fiorcam.view.SaveProgressView
+            android:id="@+id/save_progress_view"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_gravity="end|center_vertical"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Two-stage Center-X circle-to-card morphing header popup overlay -->
+    <com.leshoraa.fiorcam.view.MorphPopupView
+        android:id="@+id/header_popup_card"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:elevation="4dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Recording Timer Pill (glides into top-center when header hides during recording) -->
+    <LinearLayout
+        android:id="@+id/rec_timer_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_pill_dark"
+        android:elevation="8dp"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingEnd="16dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <View
+            android:id="@+id/rec_dot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/bg_circle_white" />
+
+        <TextView
+            android:id="@+id/tv_rec_timer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:text="00:00"
+            android:textColor="@color/fiored_white"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Live Pinch/Drag Zoom Readout Badge (positioned cleanly to the right of zoom_capsule) -->
+    <TextView
+        android:id="@+id/tv_zoom_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="30dp"
+        android:layout_marginStart="8dp"
+        android:alpha="0"
+        android:background="@drawable/bg_pill_dark"
+        android:elevation="6dp"
+        android:gravity="center"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:text="1.0x"
+        android:textColor="@color/fiored_white"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/zoom_capsule"
+        app:layout_constraintStart_toEndOf="@id/zoom_capsule"
+        app:layout_constraintTop_toTopOf="@id/zoom_capsule" />
+
+    <!-- Floating Zoom Capsule (1x | 2x) with smooth sliding white indicator & drag-to-zoom -->
+    <FrameLayout
+        android:id="@+id/zoom_capsule"
+        android:layout_width="wrap_content"
+        android:layout_height="42dp"
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/bg_pill_dark"
+        android:elevation="6dp"
+        android:padding="4dp"
+        app:layout_constraintBottom_toTopOf="@id/bottom_deck"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- Gliding white circle behind active zoom level -->
+        <View
+            android:id="@+id/zoom_active_pill"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_gravity="start|center_vertical"
+            android:background="@drawable/bg_circle_white" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btn_zoom_1x"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="1x"
+                android:textColor="@color/fiored_black"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <Space android:layout_width="6dp" android:layout_height="1dp" />
+
+            <TextView
+                android:id="@+id/btn_zoom_2x"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="2x"
+                android:textColor="@color/fiored_muted"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Bottom Control Deck (solid obsidian in 4:3, transparent floating controls in 16:9 / VIDEO) -->
+    <LinearLayout
+        android:id="@+id/bottom_deck"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        android:elevation="6dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="10dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- PRO Inline Control Strip -->
+        <LinearLayout
+            android:id="@+id/pro_bar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/btn_pro_ev"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="EV 0"
+                android:textColor="@color/fiored_white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+            <TextView
+                android:id="@+id/btn_pro_wb"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="WB AUTO"
+                android:textColor="@color/fiored_white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+            <TextView
+                android:id="@+id/btn_pro_mono"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="COLOR"
+                android:textColor="@color/fiored_white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Mode Selector Row (VIDEO | PHOTO | PRO) — equal 84dp slots so active mode glides dead-center -->
+        <FrameLayout
+            android:id="@+id/mode_container"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:clipChildren="false">
+
+            <!-- Fixed dead-center obsidian pill behind active mode -->
+            <View
+                android:id="@+id/mode_pill_bg"
+                android:layout_width="84dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_pill_active" />
+
+            <LinearLayout
+                android:id="@+id/mode_row"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/mode_video"
+                    android:layout_width="84dp"
+                    android:layout_height="32dp"
+                    android:gravity="center"
+                    android:letterSpacing="0.08"
+                    android:text="VIDEO"
+                    android:textColor="@color/fiored_muted"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/mode_photo"
+                    android:layout_width="84dp"
+                    android:layout_height="32dp"
+                    android:gravity="center"
+                    android:letterSpacing="0.08"
+                    android:text="PHOTO"
+                    android:textColor="@color/fiored_white"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/mode_pro"
+                    android:layout_width="84dp"
+                    android:layout_height="32dp"
+                    android:gravity="center"
+                    android:letterSpacing="0.08"
+                    android:text="PRO"
+                    android:textColor="@color/fiored_muted"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Tiny active mode dot -->
+        <View
+            android:id="@+id/mode_dot"
+            android:layout_width="4dp"
+            android:layout_height="4dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_circle_white" />
+
+        <!-- Main Shutter Row -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="76dp"
+            android:paddingStart="36dp"
+            android:paddingEnd="36dp">
+
+            <!-- Left: Gallery Thumbnail -->
+            <ImageView
+                android:id="@+id/btn_gallery"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_thumb_frame"
+                android:clipToOutline="true"
+                android:contentDescription="Gallery"
+                android:scaleType="centerCrop"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <!-- Center: Tactile Obsidian Shutter Button -->
+            <FrameLayout
+                android:id="@+id/btn_shutter"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:background="@drawable/bg_shutter_outer"
+                android:clickable="true"
+                android:focusable="true"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <View
+                    android:id="@+id/shutter_inner"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_shutter_photo" />
+            </FrameLayout>
+
+            <!-- Right: Flip Camera Button -->
+            <ImageButton
+                android:id="@+id/btn_flip"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_circle_dark"
+                android:contentDescription="Flip Camera"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_flip_camera"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

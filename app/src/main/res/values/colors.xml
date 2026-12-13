@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 FioRed OS - Created by Fioren (Leshoraa) -->
+<resources>
+    <color name="fiored_obsidian">#FF0E0E10</color>
+    <color name="fiored_surface">#FF18181B</color>
+    <color name="fiored_surface_elevated">#FF1C1C1F</color>
+    <color name="fiored_muted">#FF8E8E94</color>
+    <color name="fiored_white">#FFFFFFFF</color>
+    <color name="fiored_black">#FF0A0A0A</color>
+    <color name="fiored_grid">#38FFFFFF</color>
+</resources>

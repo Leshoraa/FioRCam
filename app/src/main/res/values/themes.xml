@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 FioRed OS - Created by Fioren (Leshoraa) -->
+<resources>
+    <style name="Theme.FioRCam" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/fiored_obsidian</item>
+        <item name="android:statusBarColor">@color/fiored_obsidian</item>
+        <item name="android:navigationBarColor">@color/fiored_obsidian</item>
+        <item name="colorPrimary">@color/fiored_white</item>
+        <item name="colorOnPrimary">@color/fiored_black</item>
+        <item name="colorSurface">@color/fiored_obsidian</item>
+        <item name="colorOnSurface">@color/fiored_white</item>
+    </style>
+</resources>
