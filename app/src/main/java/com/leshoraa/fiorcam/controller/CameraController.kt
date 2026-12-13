@@ -630,9 +630,16 @@ class CameraController(
 
     private fun openGallery() {
         try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                type = "image/*"
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            val target = mediaRepo.resolveLatestMediaTarget()
+            val intent = if (target != null) {
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(target.first, target.second)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW).apply {
+                    type = "image/*"
+                }
             }
             activity.startActivity(intent)
         } catch (_: Exception) {

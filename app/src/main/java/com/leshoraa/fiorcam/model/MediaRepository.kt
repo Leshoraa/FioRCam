@@ -5,11 +5,13 @@
 
 package com.leshoraa.fiorcam.model
 
+import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaScannerConnection
 import android.media.ThumbnailUtils
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
@@ -33,6 +35,12 @@ class MediaRepository(private val appContext: Context) {
 
     var lastSavedFile: File? = null
         private set
+
+    @Volatile
+    private var lastSavedUri: Uri? = null
+
+    @Volatile
+    private var lastSavedMime: String? = null
 
     fun createOutputFile(prefix: String, ext: String): File {
         val dir = outputDirectory()
@@ -104,6 +112,92 @@ class MediaRepository(private val appContext: Context) {
         }
     }
 
+    /**
+     * resolveLatestMediaTarget() - Return MediaStore content URI and MIME type
+     * for the most recent photo or video in DCIM/FioRCam.
+     *
+     * Return: Pair of (contentUri, mimeType), or null if no indexed media exists.
+     */
+    fun resolveLatestMediaTarget(): Pair<Uri, String>? {
+        val cachedUri = lastSavedUri
+        val cachedMime = lastSavedMime
+        if (cachedUri != null && cachedMime != null) {
+            return cachedUri to cachedMime
+        }
+
+        val targetFile = lastSavedFile
+            ?: outputDirectory().listFiles()?.maxByOrNull { it.lastModified() }
+            ?: return null
+        val isVideo = targetFile.extension.equals("mp4", ignoreCase = true)
+        val mime = if (isVideo) "video/mp4" else "image/jpeg"
+
+        queryMediaStoreUri(targetFile.absolutePath, isVideo)?.let { uri ->
+            lastSavedUri = uri
+            lastSavedMime = mime
+            return uri to mime
+        }
+        return queryLatestFolderMediaUri()
+    }
+
+    private fun queryMediaStoreUri(filePath: String, isVideo: Boolean): Uri? {
+        val collection = if (isVideo) {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        return try {
+            appContext.contentResolver.query(
+                collection,
+                projection,
+                "${MediaStore.MediaColumns.DATA} = ?",
+                arrayOf(filePath),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    ContentUris.withAppendedId(collection, cursor.getLong(0))
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun queryLatestFolderMediaUri(): Pair<Uri, String>? {
+        val folderLike = "${outputDirectory().absolutePath}/%"
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.Files.FileColumns.MIME_TYPE
+        )
+        val selection = "${MediaStore.MediaColumns.DATA} LIKE ? AND (" +
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE} OR " +
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
+        return try {
+            appContext.contentResolver.query(
+                MediaStore.Files.getContentUri("external"),
+                projection,
+                selection,
+                arrayOf(folderLike),
+                "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val id = cursor.getLong(0)
+                val mediaType = cursor.getInt(1)
+                val isVideo = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                val baseUri = if (isVideo) {
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                } else {
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                }
+                val mime = cursor.getString(2) ?: if (isVideo) "video/mp4" else "image/jpeg"
+                ContentUris.withAppendedId(baseUri, id) to mime
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun outputDirectory(): File {
         val dir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
@@ -114,11 +208,17 @@ class MediaRepository(private val appContext: Context) {
     }
 
     private fun scanFile(file: File, mimeType: String) {
+        lastSavedUri = null
+        lastSavedMime = null
         MediaScannerConnection.scanFile(
             appContext,
             arrayOf(file.absolutePath),
-            arrayOf(mimeType),
-            null
-        )
+            arrayOf(mimeType)
+        ) { _, uri ->
+            if (uri != null) {
+                lastSavedUri = uri
+                lastSavedMime = mimeType
+            }
+        }
     }
 }
