@@ -74,7 +74,7 @@ class CameraController(
     }
 
     fun initialize() {
-        views.renderHdrEis(state.isHdrEnabled, state.isEisEnabled)
+        views.renderHdrEis(state.isHdrEnabled, isEisEffective())
         views.renderThumbnail(mediaRepo.loadLatestThumbnail())
         bindListeners()
         zoomController.bindCapsuleGesture()
@@ -187,6 +187,10 @@ class CameraController(
 
         views.btnEis.setOnClickListener {
             if (state.isRecordingVideo) return@setOnClickListener
+            if (state.mode != CameraMode.VIDEO) {
+                Toast.makeText(activity, "EIS hanya aktif di mode VIDEO", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             views.toggleHeaderPopup(
                 id = "eis",
                 anchor = views.btnEis,
@@ -373,15 +377,17 @@ class CameraController(
         restartCamera()
     }
 
+    private fun isEisEffective(): Boolean = state.mode == CameraMode.VIDEO && state.isEisEnabled
+
     private fun setHdrEnabled(enabled: Boolean) {
         state.isHdrEnabled = enabled
-        views.renderHdrEis(state.isHdrEnabled, state.isEisEnabled)
+        views.renderHdrEis(state.isHdrEnabled, isEisEffective())
         engine.applyParameters(state)
     }
 
     private fun setEisEnabled(enabled: Boolean) {
         state.isEisEnabled = enabled
-        views.renderHdrEis(state.isHdrEnabled, state.isEisEnabled)
+        views.renderHdrEis(state.isHdrEnabled, isEisEffective())
         engine.applyParameters(state)
     }
 
@@ -409,6 +415,7 @@ class CameraController(
         state.mode = mode
         views.modeRow.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         views.renderMode(mode, state.isRecordingVideo, animated = true)
+        views.renderHdrEis(state.isHdrEnabled, isEisEffective())
         /* Avoid camera restart when 720p preview already matches video resolution. */
         if (state.videoQuality != VideoQuality.Q720P && (wasVideo != (mode == CameraMode.VIDEO))) {
             restartCamera()
