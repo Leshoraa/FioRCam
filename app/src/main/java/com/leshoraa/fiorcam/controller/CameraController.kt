@@ -412,6 +412,8 @@ class CameraController(
         /* Avoid camera restart when 720p preview already matches video resolution. */
         if (state.videoQuality != VideoQuality.Q720P && (wasVideo != (mode == CameraMode.VIDEO))) {
             restartCamera()
+        } else if (wasVideo != (mode == CameraMode.VIDEO)) {
+            engine.applyParameters(state)
         }
     }
 

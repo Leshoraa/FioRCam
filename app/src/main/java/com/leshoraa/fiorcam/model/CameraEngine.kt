@@ -99,8 +99,13 @@ class CameraEngine {
                 p.sceneMode = desiredScene
             }
 
+            /*
+             * Apply EIS only in VIDEO mode. Enabling videoStabilization in
+             * PHOTO/PRO crops the preview stream while takePicture() still
+             * captures the full uncropped sensor, misaligning framing guides.
+             */
             if (p.isVideoStabilizationSupported) {
-                p.videoStabilization = state.isEisEnabled
+                p.videoStabilization = (state.mode == CameraMode.VIDEO && state.isEisEnabled)
             }
 
             val wb = state.whiteBalance.cameraValue
