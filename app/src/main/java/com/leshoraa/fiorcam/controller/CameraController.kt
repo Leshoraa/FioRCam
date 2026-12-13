@@ -234,34 +234,36 @@ class CameraController(
         }
 
         views.btnSettings.setOnClickListener {
-            views.toggleHeaderPopup(
-                id = "settings",
+            views.toggleSettingsPopup(
                 anchor = views.btnSettings,
-                maxPerRow = 2,
-                options = listOf(
-                    CameraViewHolder.PopupOption(
-                        label = "Guide: ${state.guideMode.label}",
-                        isSelected = state.guideMode != GuideMode.OFF,
+                rows = listOf(
+                    CameraViewHolder.SettingsRow(
+                        title = "Guide",
+                        value = "${state.guideMode.label} ›",
+                        isActive = state.guideMode != GuideMode.OFF,
                         keepOpenOnSelect = true
                     ) {
                         openGuidePickerPopup()
                     },
-                    CameraViewHolder.PopupOption(
-                        label = "Zoom: ${state.zoomSpeed.label}",
-                        isSelected = state.zoomSpeed != ZoomSpeed.MS_340,
+                    CameraViewHolder.SettingsRow(
+                        title = "Zoom Speed",
+                        value = "${state.zoomSpeed.label} ›",
+                        isActive = true,
                         keepOpenOnSelect = true
                     ) {
                         openZoomSpeedPickerPopup()
                     },
-                    CameraViewHolder.PopupOption(
-                        label = if (state.isMonoFilter) "B&W ON" else "B&W OFF",
-                        isSelected = state.isMonoFilter
+                    CameraViewHolder.SettingsRow(
+                        title = "B&W Filter",
+                        value = if (state.isMonoFilter) "ON" else "OFF",
+                        isActive = state.isMonoFilter
                     ) {
                         toggleMonoFilter()
                     },
-                    CameraViewHolder.PopupOption(
-                        label = if (state.isAutoCompressEnabled) "Compress ON" else "Compress OFF",
-                        isSelected = state.isAutoCompressEnabled
+                    CameraViewHolder.SettingsRow(
+                        title = "Auto Compress",
+                        value = if (state.isAutoCompressEnabled) "ON" else "OFF",
+                        isActive = state.isAutoCompressEnabled
                     ) {
                         state.isAutoCompressEnabled = !state.isAutoCompressEnabled
                     }
@@ -377,7 +379,7 @@ class CameraController(
         views.toggleHeaderPopup(
             id = "zoom_speed",
             anchor = views.btnSettings,
-            maxPerRow = 3,
+            maxPerRow = 5,
             options = ZoomSpeed.values().map { speed ->
                 CameraViewHolder.PopupOption(speed.label, state.zoomSpeed == speed) {
                     state.zoomSpeed = speed

@@ -46,6 +46,14 @@ class CameraViewHolder(private val activity: Activity) {
         val onSelect: () -> Unit
     )
 
+    data class SettingsRow(
+        val title: String,
+        val value: String,
+        val isActive: Boolean,
+        val keepOpenOnSelect: Boolean = false,
+        val onClick: () -> Unit
+    )
+
     val root: View = activity.findViewById(R.id.main)
     val viewfinderContainer: FrameLayout = activity.findViewById(R.id.viewfinder_container)
     val previewClipBox: FrameLayout = activity.findViewById(R.id.preview_clip_box)
@@ -129,15 +137,18 @@ class CameraViewHolder(private val activity: Activity) {
         val row = headerPopupCard.getContentRow()
         row.removeAllViews()
 
+        val isCompactSingleRow = (options.size <= maxPerRow && options.size >= 5)
+
         fun buildOptionView(opt: PopupOption): TextView = TextView(activity).apply {
             text = opt.label
-            textSize = 12.5f
+            textSize = if (isCompactSingleRow) 11.5f else 12.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            val ph = (14 * density).toInt()
+            maxLines = 1
+            val ph = ((if (isCompactSingleRow) 10 else 14) * density).toInt()
             val pv = (7 * density).toInt()
             setPadding(ph, pv, ph, pv)
-            minWidth = (54 * density).toInt()
+            minWidth = ((if (isCompactSingleRow) 44 else 54) * density).toInt()
             if (opt.isSelected) {
                 setBackgroundResource(R.drawable.bg_pill_white)
                 setTextColor(black)
@@ -156,13 +167,14 @@ class CameraViewHolder(private val activity: Activity) {
 
         if (options.size <= maxPerRow) {
             row.orientation = LinearLayout.HORIZONTAL
+            val gap = ((if (isCompactSingleRow) 3 else 4) * density).toInt()
             options.forEachIndexed { idx, opt ->
                 val tv = buildOptionView(opt)
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     (36 * density).toInt()
                 ).apply {
-                    if (idx > 0) marginStart = (4 * density).toInt()
+                    if (idx > 0) marginStart = gap
                 }
                 row.addView(tv, lp)
             }
@@ -192,6 +204,88 @@ class CameraViewHolder(private val activity: Activity) {
                 }
                 row.addView(subRow, rlp)
             }
+        }
+
+        headerPopupCard.openFrom(topBar)
+    }
+
+    fun toggleSettingsPopup(anchor: View, rows: List<SettingsRow>) {
+        if (openPopupId == "settings" && headerPopupCard.isShowing()) {
+            dismissHeaderPopup()
+            return
+        }
+        openPopupId = "settings"
+        anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+
+        val white = ContextCompat.getColor(activity, R.color.fiored_white)
+        val black = ContextCompat.getColor(activity, R.color.fiored_black)
+        val muted = ContextCompat.getColor(activity, R.color.fiored_muted)
+
+        val container = headerPopupCard.getContentRow()
+        container.removeAllViews()
+        container.orientation = LinearLayout.VERTICAL
+        container.gravity = Gravity.CENTER_HORIZONTAL
+
+        val rowW = (232 * density).toInt()
+        val rowH = (38 * density).toInt()
+        val rowPadH = (12 * density).toInt()
+
+        rows.forEachIndexed { idx, item ->
+            val line = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(rowPadH, 0, (6 * density).toInt(), 0)
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    item.onClick()
+                    if (!item.keepOpenOnSelect) {
+                        dismissHeaderPopup()
+                    }
+                }
+            }
+
+            val titleTv = TextView(activity).apply {
+                text = item.title
+                textSize = 12.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(white)
+                maxLines = 1
+            }
+
+            val badgeTv = TextView(activity).apply {
+                text = item.value
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                val ph = (11 * density).toInt()
+                setPadding(ph, 0, ph, 0)
+                minWidth = (56 * density).toInt()
+                if (item.isActive) {
+                    setBackgroundResource(R.drawable.bg_pill_white)
+                    setTextColor(black)
+                } else {
+                    setBackgroundResource(R.drawable.bg_pill_active)
+                    setTextColor(muted)
+                }
+            }
+
+            line.addView(
+                titleTv,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            line.addView(
+                badgeTv,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    (28 * density).toInt()
+                )
+            )
+
+            val rlp = LinearLayout.LayoutParams(rowW, rowH).apply {
+                if (idx > 0) topMargin = (3 * density).toInt()
+            }
+            container.addView(line, rlp)
         }
 
         headerPopupCard.openFrom(topBar)
