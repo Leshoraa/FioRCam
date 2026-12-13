@@ -194,8 +194,8 @@ class ZoomController(
             return
         }
         val anim = ValueAnimator.ofFloat(startZoom, clampedTarget).apply {
-            duration = if (state.isRecordingVideo) 500L else 440L
-            interpolator = PathInterpolator(0.16f, 0.84f, 0.25f, 1f)
+            duration = if (state.isRecordingVideo) 580L else 520L
+            interpolator = PathInterpolator(0.32f, 0f, 0.20f, 1f)
             addUpdateListener { va ->
                 currentZoom = va.animatedValue as Float
                 applyZoom()
