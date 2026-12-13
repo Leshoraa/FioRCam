@@ -26,7 +26,7 @@ Dibuat oleh Fioren (Leshoraa).
 - **Fokus & Eksposur:** Ketuk area viewfinder untuk fokus, lalu geser naik/turun untuk menaikkan atau menurunkan kecerahan (`EV`).
 - **Batalkan Timer:** Ketuk tombol shutter kembali saat hitung mundur berjalan.
 - **Ganti Kamera Saat Merekam:** Ketuk tombol flip di kanan bawah saat video sedang direkam.
-- **Atur Panduan & Kompresi:** Buka ikon `⚙` di pojok kanan atas untuk memilih `Guide`, mengaktifkan filter `B&W`, atau menghidupkan/mematikan `Compress`.
+- **Atur Panduan, Kecepatan Zoom & Kompresi:** Buka ikon `⚙` di pojok kanan atas untuk memilih `Guide`, mengatur kecepatan `Zoom` (`180ms`–`620ms`), mengaktifkan filter `B&W`, atau menghidupkan/mematikan `Compress`.
 
 ## Penyimpanan & Persyaratan
 

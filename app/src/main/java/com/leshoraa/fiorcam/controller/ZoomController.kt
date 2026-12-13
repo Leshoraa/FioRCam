@@ -58,16 +58,16 @@ class ZoomController(
                 currentZoom = targetDragZoom
                 applyZoom()
                 isZoom2x = currentZoom >= 1.95f
-                views.renderZoomCapsule(isZoom2x, currentZoom, state.isRecordingVideo, animated = true, fastPill = true)
+                views.renderZoomCapsule(isZoom2x, currentZoom, activeTapDurationMs(), animated = true, fastPill = true)
                 views.updateZoomBadgeIfVisible(currentZoom)
                 isFollowingDrag = false
                 return
             }
             /* Damped inertia eliminates raw touch-sample jitter on 60 fps frames. */
-            currentZoom += diff * 0.14f
+            currentZoom += diff * state.zoomSpeed.dragFollowFactor
             applyZoom()
             isZoom2x = currentZoom >= 1.95f
-            views.renderZoomCapsule(isZoom2x, currentZoom, state.isRecordingVideo, animated = true, fastPill = true)
+            views.renderZoomCapsule(isZoom2x, currentZoom, activeTapDurationMs(), animated = true, fastPill = true)
             views.updateZoomBadgeIfVisible(currentZoom)
             Choreographer.getInstance().postFrameCallback(this)
         }
@@ -165,7 +165,7 @@ class ZoomController(
         currentZoom = 1.0f
         targetDragZoom = 1.0f
         applyZoom()
-        views.renderZoomCapsule(isZoom2x, currentZoom, state.isRecordingVideo, animated = animated)
+        views.renderZoomCapsule(isZoom2x, currentZoom, activeTapDurationMs(), animated = animated)
     }
 
     fun cancelAnimations() {
@@ -174,12 +174,14 @@ class ZoomController(
         mainHandler.removeCallbacks(hideBadgeRunnable)
     }
 
+    private fun activeTapDurationMs(): Long = state.zoomSpeed.durationMs(state.isRecordingVideo)
+
     private fun togglePreset(zoom2x: Boolean) {
         val targetZoom = if (zoom2x) 2.0f else 1.0f
         if (abs(currentZoom - targetZoom) < 0.02f && zoomAnimator?.isRunning != true) return
         isZoom2x = zoom2x
         views.zoomActivePill.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-        views.renderZoomCapsule(isZoom2x, targetZoom, state.isRecordingVideo, animated = true)
+        views.renderZoomCapsule(isZoom2x, targetZoom, activeTapDurationMs(), animated = true)
         animateZoomTo(targetZoom)
     }
 
@@ -194,7 +196,7 @@ class ZoomController(
             return
         }
         val anim = ValueAnimator.ofFloat(startZoom, clampedTarget).apply {
-            duration = if (state.isRecordingVideo) 400L else 340L
+            duration = activeTapDurationMs()
             interpolator = PathInterpolator(0.22f, 0.08f, 0.20f, 1f)
             addUpdateListener { va ->
                 currentZoom = va.animatedValue as Float

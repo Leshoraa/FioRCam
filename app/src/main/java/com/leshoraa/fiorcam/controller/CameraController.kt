@@ -22,6 +22,7 @@ import com.leshoraa.fiorcam.model.GuideMode
 import com.leshoraa.fiorcam.model.MediaRepository
 import com.leshoraa.fiorcam.model.VideoAutoCompressor
 import com.leshoraa.fiorcam.model.VideoQuality
+import com.leshoraa.fiorcam.model.ZoomSpeed
 import com.leshoraa.fiorcam.view.CameraViewHolder
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -236,6 +237,7 @@ class CameraController(
             views.toggleHeaderPopup(
                 id = "settings",
                 anchor = views.btnSettings,
+                maxPerRow = 2,
                 options = listOf(
                     CameraViewHolder.PopupOption(
                         label = "Guide: ${state.guideMode.label}",
@@ -243,6 +245,13 @@ class CameraController(
                         keepOpenOnSelect = true
                     ) {
                         openGuidePickerPopup()
+                    },
+                    CameraViewHolder.PopupOption(
+                        label = "Zoom: ${state.zoomSpeed.label}",
+                        isSelected = state.zoomSpeed != ZoomSpeed.MS_340,
+                        keepOpenOnSelect = true
+                    ) {
+                        openZoomSpeedPickerPopup()
                     },
                     CameraViewHolder.PopupOption(
                         label = if (state.isMonoFilter) "B&W ON" else "B&W OFF",
@@ -359,6 +368,19 @@ class CameraController(
                 CameraViewHolder.PopupOption(mode.label, state.guideMode == mode) {
                     state.guideMode = mode
                     views.renderGuide(mode)
+                }
+            }
+        )
+    }
+
+    private fun openZoomSpeedPickerPopup() {
+        views.toggleHeaderPopup(
+            id = "zoom_speed",
+            anchor = views.btnSettings,
+            maxPerRow = 3,
+            options = ZoomSpeed.values().map { speed ->
+                CameraViewHolder.PopupOption(speed.label, state.zoomSpeed == speed) {
+                    state.zoomSpeed = speed
                 }
             }
         )

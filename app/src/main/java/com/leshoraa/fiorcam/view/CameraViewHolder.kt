@@ -110,7 +110,12 @@ class CameraViewHolder(private val activity: Activity) {
         return rawY >= loc[1]
     }
 
-    fun toggleHeaderPopup(id: String, anchor: View, options: List<PopupOption>) {
+    fun toggleHeaderPopup(
+        id: String,
+        anchor: View,
+        options: List<PopupOption>,
+        maxPerRow: Int = 4
+    ) {
         if (openPopupId == id && headerPopupCard.isShowing()) {
             dismissHeaderPopup()
             return
@@ -149,7 +154,7 @@ class CameraViewHolder(private val activity: Activity) {
             }
         }
 
-        if (options.size <= 4) {
+        if (options.size <= maxPerRow) {
             row.orientation = LinearLayout.HORIZONTAL
             options.forEachIndexed { idx, opt ->
                 val tv = buildOptionView(opt)
@@ -164,7 +169,7 @@ class CameraViewHolder(private val activity: Activity) {
         } else {
             row.orientation = LinearLayout.VERTICAL
             row.gravity = Gravity.CENTER_HORIZONTAL
-            options.chunked(4).forEachIndexed { rIdx, chunk ->
+            options.chunked(maxPerRow).forEachIndexed { rIdx, chunk ->
                 val subRow = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
@@ -335,7 +340,7 @@ class CameraViewHolder(private val activity: Activity) {
     fun renderZoomCapsule(
         isZoom2x: Boolean,
         shownZoom: Float,
-        isRecording: Boolean,
+        tapDurationMs: Long,
         animated: Boolean = false,
         fastPill: Boolean = false
     ) {
@@ -366,7 +371,7 @@ class CameraViewHolder(private val activity: Activity) {
             zoomActivePill.animate().cancel()
             zoomActivePill.animate()
                 .translationX(targetTx)
-                .setDuration(if (fastPill) 260L else if (isRecording) 400L else 340L)
+                .setDuration(if (fastPill) 260L else tapDurationMs)
                 .setInterpolator(
                     if (fastPill) PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
                     else PathInterpolator(0.22f, 0.08f, 0.20f, 1f)

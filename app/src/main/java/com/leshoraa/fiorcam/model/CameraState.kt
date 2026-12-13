@@ -29,6 +29,22 @@ enum class GuideMode(val label: String) {
     SQUARE("1:1")
 }
 
+enum class ZoomSpeed(
+    val label: String,
+    val previewDurationMs: Long,
+    val recordingDurationMs: Long,
+    val dragFollowFactor: Float
+) {
+    MS_180("180ms", 180L, 240L, 0.28f),
+    MS_260("260ms", 260L, 320L, 0.20f),
+    MS_340("340ms", 340L, 400L, 0.14f),
+    MS_460("460ms", 460L, 520L, 0.10f),
+    MS_620("620ms", 620L, 680L, 0.07f);
+
+    fun durationMs(isRecording: Boolean): Long =
+        if (isRecording) recordingDurationMs else previewDurationMs
+}
+
 enum class WhiteBalancePreset(val cameraValue: String, val label: String) {
     AUTO(Camera.Parameters.WHITE_BALANCE_AUTO, "WB AUTO"),
     DAYLIGHT(Camera.Parameters.WHITE_BALANCE_DAYLIGHT, "WB DAY"),
@@ -52,6 +68,7 @@ class CameraState {
     var flashMode: FlashMode = FlashMode.OFF
     var videoQuality: VideoQuality = VideoQuality.Q720P
     var guideMode: GuideMode = GuideMode.RULE_OF_THIRDS
+    var zoomSpeed: ZoomSpeed = ZoomSpeed.MS_340
     var whiteBalance: WhiteBalancePreset = WhiteBalancePreset.AUTO
 
     var cameraFacing: Int = Camera.CameraInfo.CAMERA_FACING_BACK
