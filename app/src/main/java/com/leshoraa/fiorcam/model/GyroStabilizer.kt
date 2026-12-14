@@ -153,7 +153,7 @@ class GyroStabilizer(context: Context) : SensorEventListener {
              * tracks deliberate phone rotation smoothly while rejecting hand jitter.
              */
             val dt = 1f / 60f
-            val omega = 16.0f
+            val omega = 22.0f
             val err = wrapAngle(rawDelta - smoothedRollRad)
             val accel = omega * omega * err - 2f * omega * rollVelocity
             rollVelocity += accel * dt
@@ -167,7 +167,11 @@ class GyroStabilizer(context: Context) : SensorEventListener {
             curShakeY = shakeY
         }
 
-        val signedRoll = if (isFrontCam) -targetDelta else targetDelta
+        /*
+         * Rotating UV coordinates by -theta counter-rotates the rendered image
+         * by +theta, cancelling physical phone roll to keep the horizon level.
+         */
+        val signedRoll = if (isFrontCam) targetDelta else -targetDelta
         val baseCrop = computeInscribedScale(signedRoll, srcAspect, outAspect)
         /* Add 6% safety margin for micro-shake translation without exposing edges. */
         val minCrop = baseCrop * 1.06f
@@ -241,7 +245,7 @@ class GyroStabilizer(context: Context) : SensorEventListener {
                 if (!isGyroActive || lastGyroNs == 0L) {
                     fusedRollRad = accRoll
                 } else {
-                    fusedRollRad = wrapAngle(fusedRollRad + 0.025f * wrapAngle(accRoll - fusedRollRad))
+                    fusedRollRad = wrapAngle(fusedRollRad + 0.04f * wrapAngle(accRoll - fusedRollRad))
                 }
             }
         }
@@ -256,10 +260,10 @@ class GyroStabilizer(context: Context) : SensorEventListener {
             if (lastGyroNs != 0L) {
                 val dt = ((timestampNs - lastGyroNs) * 1e-9f).coerceIn(0f, 0.05f)
                 /*
-                 * Integrate Z-axis roll rate (rad/s). Negated because positive
-                 * counter-clockwise device roll increases atan2(gx, gy) negatively.
+                 * Positive CCW roll around +Z (out of screen) increases both
+                 * gyro values[2] and atan2(gx, gy) in the same positive direction.
                  */
-                fusedRollRad = wrapAngle(fusedRollRad - values[2] * dt)
+                fusedRollRad = wrapAngle(fusedRollRad + values[2] * dt)
 
                 /* High-frequency pitch/yaw micro-shake compensation (clamped to +/-2.5% UV). */
                 shakeX = (shakeX - values[1] * dt * 0.12f).coerceIn(-0.025f, 0.025f)

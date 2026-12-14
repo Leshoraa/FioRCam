@@ -317,8 +317,8 @@ class GpuCameraPipeline(
             encTargetFps = targetFps
             recBaseRollRad = when (orientation) {
                 DeviceOrientation.PORTRAIT -> 0f
-                DeviceOrientation.LANDSCAPE_LEFT -> (Math.PI * 0.5).toFloat()
-                DeviceOrientation.LANDSCAPE_RIGHT -> (-Math.PI * 0.5).toFloat()
+                DeviceOrientation.LANDSCAPE_LEFT -> (-Math.PI * 0.5).toFloat()
+                DeviceOrientation.LANDSCAPE_RIGHT -> (Math.PI * 0.5).toFloat()
             }
             val encAspect = encWidth.toFloat() / encHeight.coerceAtLeast(1).toFloat()
             recUnitScale = GyroStabilizer.computeInscribedScale(
