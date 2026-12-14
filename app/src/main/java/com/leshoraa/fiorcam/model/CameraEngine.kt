@@ -98,13 +98,12 @@ class CameraEngine {
             }
 
             /*
-             * Enable MTK hardware EIS only in VIDEO + STANDARD mode. PHOTO/PRO
-             * stay uncropped for 1:1 framing guides, and GYRO mode uses our
-             * OpenGL 200 Hz gyro stabilizer without double-cropping.
+             * Keep MTK hardware videoStabilization disabled: PHOTO/PRO stay
+             * uncropped for 1:1 framing guides, while VIDEO EIS ON and GYRO
+             * run our sharper 200 Hz OpenGL stabilizer without double-cropping.
              */
             if (p.isVideoStabilizationSupported) {
-                p.videoStabilization =
-                    (state.mode == CameraMode.VIDEO && state.eisMode == EisMode.STANDARD)
+                p.videoStabilization = false
             }
             p.setRotation(computeJpegRotation(state))
 

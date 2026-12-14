@@ -86,7 +86,7 @@ class GpuCameraPipeline(
     var zoomFactor: Float = 1.0f
 
     @Volatile
-    var isGyroHorizonActive: Boolean = false
+    var activeEisMode: EisMode = EisMode.OFF
 
     @Volatile
     var isFrontCamera: Boolean = false
@@ -164,7 +164,7 @@ class GpuCameraPipeline(
              * power in half while preserving full 60 fps zoom transitions.
              */
             val needsRender = frameAvailable.get() ||
-                isGyroHorizonActive ||
+                activeEisMode != EisMode.OFF ||
                 abs(zoomFactor - lastDisplayedZoom) > 0.001f ||
                 forceRedraw.get()
             if (needsRender && renderBusy.compareAndSet(false, true)) {
@@ -510,8 +510,9 @@ class GpuCameraPipeline(
         val srcAspect = sourceAspectPortrait.coerceAtLeast(0.2f)
         val dispAspect = displayWidth.toFloat() / displayHeight.coerceAtLeast(1).toFloat()
         val stab = gyroStabilizer
+        val eisMode = activeEisMode
 
-        val previewTransform = if (isGyroHorizonActive && stab != null) {
+        val previewTransform = if (eisMode != EisMode.OFF && stab != null) {
             stab.sampleTransform(srcAspect, dispAspect, isFrontCamera)
         } else {
             GyroStabilizer.FrameTransform(0f, 1.0f, 0f, 0f)
@@ -520,7 +521,10 @@ class GpuCameraPipeline(
         val previewZoom = maxOf(userZoom, previewTransform.minCropScale)
         val isZoomChanging = abs(userZoom - lastDisplayedZoom) > 0.001f
         val isRollChanging = abs(previewTransform.rollRad - lastDisplayedRoll) > 0.0015f
-        val shouldRedraw = gotNewCameraFrame || isZoomChanging || isRollChanging || forceRedraw.getAndSet(false)
+        val isShakeActive = eisMode == EisMode.STANDARD &&
+            (abs(previewTransform.shakeOffsetX) > 0.0005f || abs(previewTransform.shakeOffsetY) > 0.0005f)
+        val shouldRedraw = gotNewCameraFrame || isZoomChanging || isRollChanging || isShakeActive ||
+            forceRedraw.getAndSet(false)
         if (shouldRedraw) {
             lastDisplayedZoom = userZoom
             lastDisplayedRoll = previewTransform.rollRad
@@ -552,10 +556,15 @@ class GpuCameraPipeline(
 
                 val encAspect = encWidth.toFloat() / encHeight.coerceAtLeast(1).toFloat()
                 val encRoll = recBaseRollRad + previewTransform.rollRad
-                val encMinCrop = if (isGyroHorizonActive) {
-                    GyroStabilizer.computeInscribedScale(encRoll, srcAspect, encAspect) * 1.06f
-                } else {
-                    recUnitScale
+                val encMinCrop = when (eisMode) {
+                    EisMode.GYRO ->
+                        GyroStabilizer.computeInscribedScale(encRoll, srcAspect, encAspect) * 1.06f
+                    EisMode.STANDARD ->
+                        maxOf(
+                            recUnitScale * 1.12f,
+                            GyroStabilizer.computeInscribedScale(encRoll, srcAspect, encAspect) * 1.10f
+                        )
+                    EisMode.OFF -> recUnitScale
                 }
                 val encZoom = maxOf(recUnitScale * userZoom, encMinCrop)
 

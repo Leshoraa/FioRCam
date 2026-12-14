@@ -430,12 +430,12 @@ class CameraController(
         state.mode == CameraMode.VIDEO && state.eisMode == EisMode.GYRO
 
     private fun syncGyroState() {
-        val active = isGyroHorizonEffective()
-        gyroStabilizer.start(enableGyro = active)
-        if (active) {
+        val effectiveMode = if (state.mode == CameraMode.VIDEO) state.eisMode else EisMode.OFF
+        gyroStabilizer.start(effectiveMode)
+        if (effectiveMode == EisMode.GYRO) {
             gyroStabilizer.lockHorizonForOrientation(state.deviceOrientation)
         }
-        gpuPipeline?.isGyroHorizonActive = active
+        gpuPipeline?.activeEisMode = effectiveMode
     }
 
     private fun setHdrEnabled(enabled: Boolean) {

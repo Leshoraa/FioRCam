@@ -12,9 +12,11 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.tanh
 
 /**
  * GyroStabilizer - Hardware gyroscope + accelerometer horizon lock and
@@ -41,7 +43,7 @@ class GyroStabilizer(context: Context) : SensorEventListener {
     private val accelSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
     private var isStarted = false
-    private var isGyroActive = false
+    private var activeMode: EisMode = EisMode.OFF
 
     /* Sensor fusion state (updated on sensor thread, read atomically via lock). */
     private val stateLock = Any()
@@ -52,12 +54,20 @@ class GyroStabilizer(context: Context) : SensorEventListener {
     private var gravityZ = 0f
     private var fusedRollRad = 0f
 
-    /* Critically-damped spring state for smooth horizon rotation. */
+    /* Critically-damped spring state for smooth horizon rotation (GYRO mode). */
     private var smoothedRollRad = 0f
     private var rollVelocity = 0f
     private var lockedBaseRollRad = 0f
 
-    /* High-pass filtered micro-shake translation in normalized UV units. */
+    /* High-pass gimbal state for X/Y/micro-roll shake suppression (EIS ON mode). */
+    private var eisRawX = 0f
+    private var eisRawY = 0f
+    private var eisRawRoll = 0f
+    private var eisSmoothX = 0f
+    private var eisSmoothY = 0f
+    private var eisSmoothRoll = 0f
+
+    /* High-pass filtered micro-shake translation for GYRO mode. */
     private var shakeX = 0f
     private var shakeY = 0f
 
@@ -73,21 +83,27 @@ class GyroStabilizer(context: Context) : SensorEventListener {
     }
 
     /**
-     * start() - Register accelerometer (always for orientation) and gyroscope.
-     * @enableGyro: True when GYRO mode is active so 200 Hz gyro wakes only when needed.
+     * start() - Register accelerometer (for orientation) and gyroscope when
+     * STANDARD (X/Y EIS) or GYRO (Horizon Lock) mode is active.
+     * @mode: Active EisMode determining sensor sampling and stabilization model.
      */
-    fun start(enableGyro: Boolean) {
-        if (isStarted && isGyroActive == enableGyro) return
+    fun start(mode: EisMode) {
+        if (isStarted && activeMode == mode) return
         stop()
         isStarted = true
-        isGyroActive = enableGyro
+        activeMode = mode
         lastGyroNs = 0L
 
+        val needGyro = (mode != EisMode.OFF)
         accelSensor?.let {
-            val rate = if (enableGyro) SensorManager.SENSOR_DELAY_GAME else SensorManager.SENSOR_DELAY_UI
+            val rate = if (mode == EisMode.GYRO) {
+                SensorManager.SENSOR_DELAY_GAME
+            } else {
+                SensorManager.SENSOR_DELAY_UI
+            }
             sensorManager.registerListener(this, it, rate)
         }
-        if (enableGyro) {
+        if (needGyro) {
             gyroSensor?.let {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
@@ -98,10 +114,16 @@ class GyroStabilizer(context: Context) : SensorEventListener {
         if (!isStarted) return
         sensorManager.unregisterListener(this)
         isStarted = false
-        isGyroActive = false
+        activeMode = EisMode.OFF
         synchronized(stateLock) {
             lastGyroNs = 0L
             rollVelocity = 0f
+            eisRawX = 0f
+            eisRawY = 0f
+            eisRawRoll = 0f
+            eisSmoothX = 0f
+            eisSmoothY = 0f
+            eisSmoothRoll = 0f
             shakeX = 0f
             shakeY = 0f
         }
@@ -139,17 +161,65 @@ class GyroStabilizer(context: Context) : SensorEventListener {
         outAspect: Float,
         isFrontCam: Boolean
     ): FrameTransform {
-        if (!isGyroActive) {
-            return FrameTransform(0f, 1.0f, 0f, 0f)
+        return when (activeMode) {
+            EisMode.OFF -> FrameTransform(0f, 1.0f, 0f, 0f)
+            EisMode.STANDARD -> sampleStandardEis(srcAspect, outAspect, isFrontCam)
+            EisMode.GYRO -> sampleGyroHorizonLock(srcAspect, outAspect, isFrontCam)
+        }
+    }
+
+    /**
+     * sampleStandardEis() - Low-crop (1.12x) 3-axis X/Y/micro-roll gimbal EIS.
+     *
+     * Cancels vertical pitch and horizontal yaw hand shake using soft tanh
+     * saturation inside a 5% UV border so deliberate pans never hit a hard stop.
+     */
+    private fun sampleStandardEis(
+        srcAspect: Float,
+        outAspect: Float,
+        isFrontCam: Boolean
+    ): FrameTransform {
+        val sx: Float
+        val sy: Float
+        val sr: Float
+        synchronized(stateLock) {
+            val maxUv = 0.046f
+            val maxRoll = 0.052f
+            val targetX = maxUv * tanh((eisRawX / maxUv).toDouble()).toFloat()
+            val targetY = maxUv * tanh((eisRawY / maxUv).toDouble()).toFloat()
+            val targetR = maxRoll * tanh((eisRawRoll / maxRoll).toDouble()).toFloat()
+
+            eisSmoothX += (targetX - eisSmoothX) * 0.42f
+            eisSmoothY += (targetY - eisSmoothY) * 0.42f
+            eisSmoothRoll += (targetR - eisSmoothRoll) * 0.35f
+
+            sx = if (isFrontCam) -eisSmoothX else eisSmoothX
+            sy = eisSmoothY
+            sr = if (isFrontCam) eisSmoothRoll else -eisSmoothRoll
         }
 
+        val rotCrop = computeInscribedScale(sr, srcAspect, outAspect)
+        val minCrop = max(1.12f, rotCrop * 1.10f)
+        return FrameTransform(
+            rollRad = sr,
+            minCropScale = minCrop,
+            shakeOffsetX = sx,
+            shakeOffsetY = sy
+        )
+    }
+
+    private fun sampleGyroHorizonLock(
+        srcAspect: Float,
+        outAspect: Float,
+        isFrontCam: Boolean
+    ): FrameTransform {
         val targetDelta: Float
         val curShakeX: Float
         val curShakeY: Float
         synchronized(stateLock) {
             val rawDelta = wrapAngle(fusedRollRad - lockedBaseRollRad)
             /*
-             * Critically-damped spring (omega = 16 rad/s, dt ~= 1/60 s):
+             * Critically-damped spring (omega = 22 rad/s, dt ~= 1/60 s):
              * tracks deliberate phone rotation smoothly while rejecting hand jitter.
              */
             val dt = 1f / 60f
@@ -242,7 +312,7 @@ class GyroStabilizer(context: Context) : SensorEventListener {
 
                 /* Complementary drift correction when gyro is inactive or running. */
                 val accRoll = atan2(gravityX.toDouble(), gravityY.toDouble()).toFloat()
-                if (!isGyroActive || lastGyroNs == 0L) {
+                if (activeMode != EisMode.GYRO || lastGyroNs == 0L) {
                     fusedRollRad = accRoll
                 } else {
                     fusedRollRad = wrapAngle(fusedRollRad + 0.04f * wrapAngle(accRoll - fusedRollRad))
@@ -259,15 +329,28 @@ class GyroStabilizer(context: Context) : SensorEventListener {
         synchronized(stateLock) {
             if (lastGyroNs != 0L) {
                 val dt = ((timestampNs - lastGyroNs) * 1e-9f).coerceIn(0f, 0.05f)
-                /*
-                 * Positive CCW roll around +Z (out of screen) increases both
-                 * gyro values[2] and atan2(gx, gy) in the same positive direction.
-                 */
-                fusedRollRad = wrapAngle(fusedRollRad + values[2] * dt)
+                if (activeMode == EisMode.STANDARD) {
+                    /*
+                     * Leaky high-pass integrator (tau = 0.28s): absorbs rapid
+                     * vertical (pitch) and horizontal (yaw) hand tremors while
+                     * letting intentional panning glide smoothly back to center.
+                     */
+                    val decayXY = exp((-dt / 0.28f).toDouble()).toFloat()
+                    val decayRoll = exp((-dt / 0.24f).toDouble()).toFloat()
+                    eisRawX = (eisRawX + values[1] * dt * 0.72f) * decayXY
+                    eisRawY = (eisRawY - values[0] * dt * 0.50f) * decayXY
+                    eisRawRoll = (eisRawRoll + values[2] * dt * 0.75f) * decayRoll
+                } else if (activeMode == EisMode.GYRO) {
+                    /*
+                     * Positive CCW roll around +Z (out of screen) increases both
+                     * gyro values[2] and atan2(gx, gy) in the same positive direction.
+                     */
+                    fusedRollRad = wrapAngle(fusedRollRad + values[2] * dt)
 
-                /* High-frequency pitch/yaw micro-shake compensation (clamped to +/-2.5% UV). */
-                shakeX = (shakeX - values[1] * dt * 0.12f).coerceIn(-0.025f, 0.025f)
-                shakeY = (shakeY + values[0] * dt * 0.12f).coerceIn(-0.025f, 0.025f)
+                    /* High-frequency pitch/yaw micro-shake compensation (clamped to +/-2.5% UV). */
+                    shakeX = (shakeX + values[1] * dt * 0.18f).coerceIn(-0.025f, 0.025f)
+                    shakeY = (shakeY - values[0] * dt * 0.18f).coerceIn(-0.025f, 0.025f)
+                }
             }
             lastGyroNs = timestampNs
         }
