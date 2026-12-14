@@ -68,6 +68,10 @@ class GpuCameraPipeline(
     private var aTexLoc = 0
     private var uTexMatrixLoc = 0
     private var uZoomLoc = 0
+    private var uRollRadLoc = 0
+    private var uSrcAspectLoc = 0
+    private var uOutAspectLoc = 0
+    private var uShakeOffsetLoc = 0
 
     private var oesTexId = 0
 
@@ -82,9 +86,25 @@ class GpuCameraPipeline(
     var zoomFactor: Float = 1.0f
 
     @Volatile
+    var isGyroHorizonActive: Boolean = false
+
+    @Volatile
+    var isFrontCamera: Boolean = false
+
+    @Volatile
+    var sourceAspectPortrait: Float = 9f / 16f
+
+    @Volatile
+    var gyroStabilizer: GyroStabilizer? = null
+
+    @Volatile
     private var lastDisplayedZoom: Float = -1f
+    private var lastDisplayedRoll: Float = 0f
     private val forceRedraw = AtomicBoolean(true)
     private var isDisplayAttached = false
+
+    private var recBaseRollRad: Float = 0f
+    private var recUnitScale: Float = 1.0f
 
     private val isRecording = AtomicBoolean(false)
     private var encoderSurface: EGLSurface = EGL14.EGL_NO_SURFACE
@@ -144,6 +164,7 @@ class GpuCameraPipeline(
              * power in half while preserving full 60 fps zoom transitions.
              */
             val needsRender = frameAvailable.get() ||
+                isGyroHorizonActive ||
                 abs(zoomFactor - lastDisplayedZoom) > 0.001f ||
                 forceRedraw.get()
             if (needsRender && renderBusy.compareAndSet(false, true)) {
@@ -256,18 +277,25 @@ class GpuCameraPipeline(
 
     /**
      * startRecording() - Begin zero-copy GPU Surface encoding to an MP4 file.
-     * @outputFile: Destination MP4 file path.
-     * @portraitW:  Portrait width in pixels (16-pixel aligned internally).
-     * @portraitH:  Portrait height in pixels (16-pixel aligned internally).
-     * @targetFps:  Encoder target frame rate (60 for <=720p, 30 for 1080p).
+     * @outputFile:  Destination MP4 file path.
+     * @outW:        Encoder width in pixels (portrait or landscape, 16px aligned).
+     * @outH:        Encoder height in pixels (portrait or landscape, 16px aligned).
+     * @targetFps:   Encoder target frame rate (60 for <=720p, 30 for 1080p).
+     * @orientation: Starting physical orientation for upright pixel encoding.
      *
      * Return: true if video/audio encoders and muxer initialized cleanly.
      */
-    fun startRecording(outputFile: File, portraitW: Int, portraitH: Int, targetFps: Int): Boolean {
+    fun startRecording(
+        outputFile: File,
+        outW: Int,
+        outH: Int,
+        targetFps: Int,
+        orientation: DeviceOrientation = DeviceOrientation.PORTRAIT
+    ): Boolean {
         val latch = CountDownLatch(1)
         var startedOk = false
         glHandler.post {
-            startedOk = startRecordingOnGl(outputFile, portraitW, portraitH, targetFps)
+            startedOk = startRecordingOnGl(outputFile, outW, outH, targetFps, orientation)
             latch.countDown()
         }
         latch.await(2000, TimeUnit.MILLISECONDS)
@@ -276,16 +304,28 @@ class GpuCameraPipeline(
 
     private fun startRecordingOnGl(
         outputFile: File,
-        portraitW: Int,
-        portraitH: Int,
-        targetFps: Int
+        outW: Int,
+        outH: Int,
+        targetFps: Int,
+        orientation: DeviceOrientation
     ): Boolean {
         if (eglDisplay == EGL14.EGL_NO_DISPLAY || isRecording.get()) return false
         return try {
             /* MTK hardware AVC encoder requires 16-pixel macroblock alignment. */
-            encWidth = (portraitW / 16) * 16
-            encHeight = (portraitH / 16) * 16
+            encWidth = (outW / 16) * 16
+            encHeight = (outH / 16) * 16
             encTargetFps = targetFps
+            recBaseRollRad = when (orientation) {
+                DeviceOrientation.PORTRAIT -> 0f
+                DeviceOrientation.LANDSCAPE_LEFT -> (Math.PI * 0.5).toFloat()
+                DeviceOrientation.LANDSCAPE_RIGHT -> (-Math.PI * 0.5).toFloat()
+            }
+            val encAspect = encWidth.toFloat() / encHeight.coerceAtLeast(1).toFloat()
+            recUnitScale = GyroStabilizer.computeInscribedScale(
+                recBaseRollRad,
+                sourceAspectPortrait,
+                encAspect
+            )
             currentOutputFile = outputFile
             lastError = ""
             videoTrackIndex = -1
@@ -466,32 +506,69 @@ class GpuCameraPipeline(
             }
         }
 
-        val z = zoomFactor.coerceIn(1.0f, 6.0f)
-        val isZoomChanging = abs(z - lastDisplayedZoom) > 0.001f
-        val shouldRedraw = gotNewCameraFrame || isZoomChanging || forceRedraw.getAndSet(false)
+        val userZoom = zoomFactor.coerceIn(1.0f, 6.0f)
+        val srcAspect = sourceAspectPortrait.coerceAtLeast(0.2f)
+        val dispAspect = displayWidth.toFloat() / displayHeight.coerceAtLeast(1).toFloat()
+        val stab = gyroStabilizer
+
+        val previewTransform = if (isGyroHorizonActive && stab != null) {
+            stab.sampleTransform(srcAspect, dispAspect, isFrontCamera)
+        } else {
+            GyroStabilizer.FrameTransform(0f, 1.0f, 0f, 0f)
+        }
+
+        val previewZoom = maxOf(userZoom, previewTransform.minCropScale)
+        val isZoomChanging = abs(userZoom - lastDisplayedZoom) > 0.001f
+        val isRollChanging = abs(previewTransform.rollRad - lastDisplayedRoll) > 0.0015f
+        val shouldRedraw = gotNewCameraFrame || isZoomChanging || isRollChanging || forceRedraw.getAndSet(false)
         if (shouldRedraw) {
-            lastDisplayedZoom = z
+            lastDisplayedZoom = userZoom
+            lastDisplayedRoll = previewTransform.rollRad
             GLES20.glViewport(0, 0, displayWidth, displayHeight)
-            drawOesQuad(z)
+            drawOesQuad(
+                zoom = previewZoom,
+                rollRad = previewTransform.rollRad,
+                srcAspect = srcAspect,
+                outAspect = dispAspect,
+                shakeX = previewTransform.shakeOffsetX,
+                shakeY = previewTransform.shakeOffsetY
+            )
             EGL14.eglSwapBuffers(eglDisplay, displaySurface)
         }
 
         /*
          * Lock recording cadence to sensor frames to avoid 3:2 pulldown judder,
-         * while allowing 60 fps emission during active digital zoom transitions.
+         * while allowing 60 fps emission during active zoom or gyro motion.
          */
         if (isRecording.get() && encoderSurface != EGL14.EGL_NO_SURFACE) {
-            val isZoomChanging = abs(z - lastEncodedZoom) > 0.002f
-            val shouldEncode = gotNewCameraFrame || (encTargetFps >= 50 && isZoomChanging)
+            val isEncZoomChanging = abs(userZoom - lastEncodedZoom) > 0.002f
+            val shouldEncode = gotNewCameraFrame ||
+                (encTargetFps >= 50 && (isEncZoomChanging || isRollChanging))
             if (shouldEncode) {
-                lastEncodedZoom = z
+                lastEncodedZoom = userZoom
                 val nowNs = (System.nanoTime() - recStartNs).coerceAtLeast(0L)
                 val ptsNs = if (nowNs <= lastRecPtsNs) lastRecPtsNs + 1_000_000L else nowNs
                 lastRecPtsNs = ptsNs
 
+                val encAspect = encWidth.toFloat() / encHeight.coerceAtLeast(1).toFloat()
+                val encRoll = recBaseRollRad + previewTransform.rollRad
+                val encMinCrop = if (isGyroHorizonActive) {
+                    GyroStabilizer.computeInscribedScale(encRoll, srcAspect, encAspect) * 1.06f
+                } else {
+                    recUnitScale
+                }
+                val encZoom = maxOf(recUnitScale * userZoom, encMinCrop)
+
                 EGL14.eglMakeCurrent(eglDisplay, encoderSurface, encoderSurface, eglContext)
                 GLES20.glViewport(0, 0, encWidth, encHeight)
-                drawOesQuad(z)
+                drawOesQuad(
+                    zoom = encZoom,
+                    rollRad = encRoll,
+                    srcAspect = srcAspect,
+                    outAspect = encAspect,
+                    shakeX = previewTransform.shakeOffsetX,
+                    shakeY = previewTransform.shakeOffsetY
+                )
                 EGLExt.eglPresentationTimeANDROID(eglDisplay, encoderSurface, ptsNs)
                 EGL14.eglSwapBuffers(eglDisplay, encoderSurface)
 
@@ -502,13 +579,24 @@ class GpuCameraPipeline(
         }
     }
 
-    private fun drawOesQuad(zoom: Float) {
+    private fun drawOesQuad(
+        zoom: Float,
+        rollRad: Float,
+        srcAspect: Float,
+        outAspect: Float,
+        shakeX: Float,
+        shakeY: Float
+    ) {
         GLES20.glUseProgram(programId)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTexId)
 
         GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, stMatrix, 0)
         GLES20.glUniform1f(uZoomLoc, zoom)
+        GLES20.glUniform1f(uRollRadLoc, rollRad)
+        GLES20.glUniform1f(uSrcAspectLoc, srcAspect)
+        GLES20.glUniform1f(uOutAspectLoc, outAspect)
+        GLES20.glUniform2f(uShakeOffsetLoc, shakeX, shakeY)
 
         GLES20.glEnableVertexAttribArray(aPosLoc)
         GLES20.glVertexAttribPointer(aPosLoc, 2, GLES20.GL_FLOAT, false, 0, quadVertices)
@@ -753,11 +841,20 @@ class GpuCameraPipeline(
             attribute vec2 aTexCoord;
             uniform mat4 uTexMatrix;
             uniform float uZoom;
+            uniform float uRollRad;
+            uniform float uSrcAspect;
+            uniform float uOutAspect;
+            uniform vec2 uShakeOffset;
             varying vec2 vTexCoord;
             void main() {
                 gl_Position = vec4(aPosition, 0.0, 1.0);
-                vec2 zoomed = (aTexCoord - 0.5) / uZoom + 0.5;
-                vTexCoord = (uTexMatrix * vec4(zoomed, 0.0, 1.0)).xy;
+                vec2 p = aTexCoord - 0.5;
+                vec2 phys = vec2(p.x * uOutAspect, p.y);
+                float c = cos(uRollRad);
+                float s = sin(uRollRad);
+                vec2 rot = vec2(phys.x * c - phys.y * s, phys.x * s + phys.y * c);
+                vec2 uv = vec2(rot.x / uSrcAspect, rot.y) / uZoom + 0.5 + uShakeOffset;
+                vTexCoord = (uTexMatrix * vec4(uv, 0.0, 1.0)).xy;
             }
         """.trimIndent()
 
@@ -782,6 +879,10 @@ class GpuCameraPipeline(
         aTexLoc = GLES20.glGetAttribLocation(programId, "aTexCoord")
         uTexMatrixLoc = GLES20.glGetUniformLocation(programId, "uTexMatrix")
         uZoomLoc = GLES20.glGetUniformLocation(programId, "uZoom")
+        uRollRadLoc = GLES20.glGetUniformLocation(programId, "uRollRad")
+        uSrcAspectLoc = GLES20.glGetUniformLocation(programId, "uSrcAspect")
+        uOutAspectLoc = GLES20.glGetUniformLocation(programId, "uOutAspect")
+        uShakeOffsetLoc = GLES20.glGetUniformLocation(programId, "uShakeOffset")
 
         val tex = IntArray(1)
         GLES20.glGenTextures(1, tex, 0)

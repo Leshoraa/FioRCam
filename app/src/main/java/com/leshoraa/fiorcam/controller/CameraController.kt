@@ -13,12 +13,16 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
+import android.hardware.Camera
 import com.leshoraa.fiorcam.model.CameraEngine
 import com.leshoraa.fiorcam.model.CameraMode
 import com.leshoraa.fiorcam.model.CameraState
+import com.leshoraa.fiorcam.model.DeviceOrientation
+import com.leshoraa.fiorcam.model.EisMode
 import com.leshoraa.fiorcam.model.FlashMode
 import com.leshoraa.fiorcam.model.GpuCameraPipeline
 import com.leshoraa.fiorcam.model.GuideMode
+import com.leshoraa.fiorcam.model.GyroStabilizer
 import com.leshoraa.fiorcam.model.MediaRepository
 import com.leshoraa.fiorcam.model.VideoAutoCompressor
 import com.leshoraa.fiorcam.model.VideoQuality
@@ -45,6 +49,7 @@ class CameraController(
     private val hasPermissions: () -> Boolean
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val gyroStabilizer = GyroStabilizer(activity.applicationContext)
     private var gpuPipeline: GpuCameraPipeline? = null
     private var isSurfaceReady = false
     private var countdownTimer: CountDownTimer? = null
@@ -75,16 +80,32 @@ class CameraController(
     }
 
     fun initialize() {
-        views.renderHdrEis(state.isHdrEnabled, isEisEffective())
+        views.renderHdrEis(state.isHdrEnabled, state.eisMode, state.mode == CameraMode.VIDEO)
+        views.renderRatio(state.isRatio16x9, state.deviceOrientation)
         views.renderThumbnail(mediaRepo.loadLatestThumbnail())
         bindListeners()
         zoomController.bindCapsuleGesture()
+
+        gyroStabilizer.setOrientationListener { orientation ->
+            activity.runOnUiThread {
+                if (state.isRecordingVideo) return@runOnUiThread
+                state.deviceOrientation = orientation
+                views.renderOrientation(orientation, animated = true)
+                views.renderRatio(state.isRatio16x9, orientation)
+                if (isGyroHorizonEffective()) {
+                    gyroStabilizer.lockHorizonForOrientation(orientation)
+                }
+                engine.applyParameters(state)
+            }
+        }
 
         gpuPipeline = GpuCameraPipeline {
             activity.runOnUiThread {
                 isSurfaceReady = true
                 if (hasPermissions() && !engine.isOpen) openCamera()
             }
+        }.apply {
+            gyroStabilizer = this@CameraController.gyroStabilizer
         }
     }
 
@@ -109,6 +130,7 @@ class CameraController(
     }
 
     fun onResume() {
+        syncGyroState()
         gpuPipeline?.resumeRendering()
         if (isSurfaceReady && hasPermissions() && !engine.isOpen) {
             openCamera()
@@ -119,6 +141,7 @@ class CameraController(
         cancelCountdown()
         zoomController.cancelAnimations()
         if (state.isRecordingVideo) stopVideoRecording()
+        gyroStabilizer.stop()
         gpuPipeline?.pauseRendering()
         releaseCamera()
     }
@@ -126,6 +149,7 @@ class CameraController(
     fun onDestroy() {
         cancelCountdown()
         zoomController.cancelAnimations()
+        gyroStabilizer.stop()
         gpuPipeline?.release()
         gpuPipeline = null
     }
@@ -159,14 +183,15 @@ class CameraController(
 
         views.btnRatio.setOnClickListener {
             if (state.isRecordingVideo) return@setOnClickListener
+            val isLand = state.deviceOrientation.isLandscape
             views.toggleHeaderPopup(
                 id = "ratio",
                 anchor = views.btnRatio,
                 options = listOf(
-                    CameraViewHolder.PopupOption("4:3", !state.isRatio16x9) {
+                    CameraViewHolder.PopupOption(if (isLand) "4:3" else "3:4", !state.isRatio16x9) {
                         setRatio16x9(false)
                     },
-                    CameraViewHolder.PopupOption("16:9", state.isRatio16x9) {
+                    CameraViewHolder.PopupOption(if (isLand) "16:9" else "9:16", state.isRatio16x9) {
                         setRatio16x9(true)
                     }
                 )
@@ -192,20 +217,17 @@ class CameraController(
         views.btnEis.setOnClickListener {
             if (state.isRecordingVideo) return@setOnClickListener
             if (state.mode != CameraMode.VIDEO) {
-                Toast.makeText(activity, "EIS hanya aktif di mode VIDEO", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "EIS & GYRO hanya aktif di mode VIDEO", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             views.toggleHeaderPopup(
                 id = "eis",
                 anchor = views.btnEis,
-                options = listOf(
-                    CameraViewHolder.PopupOption("EIS OFF", !state.isEisEnabled) {
-                        setEisEnabled(false)
-                    },
-                    CameraViewHolder.PopupOption("EIS ON", state.isEisEnabled) {
-                        setEisEnabled(true)
+                options = EisMode.values().map { mode ->
+                    CameraViewHolder.PopupOption(mode.label, state.eisMode == mode) {
+                        setEisMode(mode)
                     }
-                )
+                }
             )
         }
 
@@ -400,21 +422,36 @@ class CameraController(
     private fun setRatio16x9(enabled: Boolean) {
         if (state.isRatio16x9 == enabled) return
         state.isRatio16x9 = enabled
-        views.renderRatio(enabled)
+        views.renderRatio(enabled, state.deviceOrientation)
         restartCamera()
     }
 
-    private fun isEisEffective(): Boolean = state.mode == CameraMode.VIDEO && state.isEisEnabled
+    private fun isGyroHorizonEffective(): Boolean =
+        state.mode == CameraMode.VIDEO && state.eisMode == EisMode.GYRO
+
+    private fun syncGyroState() {
+        val active = isGyroHorizonEffective()
+        gyroStabilizer.start(enableGyro = active)
+        if (active) {
+            gyroStabilizer.lockHorizonForOrientation(state.deviceOrientation)
+        }
+        gpuPipeline?.isGyroHorizonActive = active
+    }
 
     private fun setHdrEnabled(enabled: Boolean) {
         state.isHdrEnabled = enabled
-        views.renderHdrEis(state.isHdrEnabled, isEisEffective())
+        views.renderHdrEis(state.isHdrEnabled, state.eisMode, state.mode == CameraMode.VIDEO)
         engine.applyParameters(state)
     }
 
-    private fun setEisEnabled(enabled: Boolean) {
-        state.isEisEnabled = enabled
-        views.renderHdrEis(state.isHdrEnabled, isEisEffective())
+    private fun setEisMode(mode: EisMode) {
+        if (mode == EisMode.GYRO && !gyroStabilizer.hasHardwareGyro) {
+            Toast.makeText(activity, "Sensor gyro tidak tersedia", Toast.LENGTH_SHORT).show()
+            return
+        }
+        state.eisMode = mode
+        views.renderHdrEis(state.isHdrEnabled, state.eisMode, state.mode == CameraMode.VIDEO)
+        syncGyroState()
         engine.applyParameters(state)
     }
 
@@ -442,7 +479,8 @@ class CameraController(
         state.mode = mode
         views.modeRow.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         views.renderMode(mode, state.isRecordingVideo, animated = true)
-        views.renderHdrEis(state.isHdrEnabled, isEisEffective())
+        views.renderHdrEis(state.isHdrEnabled, state.eisMode, state.mode == CameraMode.VIDEO)
+        syncGyroState()
         /* Avoid camera restart when 720p preview already matches video resolution. */
         if (state.videoQuality != VideoQuality.Q720P && (wasVideo != (mode == CameraMode.VIDEO))) {
             restartCamera()
@@ -533,11 +571,16 @@ class CameraController(
     private fun startVideoRecording() {
         val pipeline = gpuPipeline ?: return
         val outFile = mediaRepo.createOutputFile("VID", "mp4")
-        val portraitW = state.previewHeight
-        val portraitH = state.previewWidth
+        val orient = state.deviceOrientation
+        val outW = if (orient.isLandscape) state.previewWidth else state.previewHeight
+        val outH = if (orient.isLandscape) state.previewHeight else state.previewWidth
         val targetFps = if (state.videoQuality == VideoQuality.Q1080P) 30 else 60
 
-        if (!pipeline.startRecording(outFile, portraitW, portraitH, targetFps)) {
+        if (isGyroHorizonEffective()) {
+            gyroStabilizer.lockHorizonForOrientation(orient)
+        }
+
+        if (!pipeline.startRecording(outFile, outW, outH, targetFps, orient)) {
             Toast.makeText(
                 activity,
                 "Gagal memulai rekaman: ${pipeline.lastError}",
@@ -614,6 +657,10 @@ class CameraController(
             val result = engine.open(state, surface)
             state.previewWidth = result.previewWidth
             state.previewHeight = result.previewHeight
+            gpuPipeline?.sourceAspectPortrait =
+                result.previewHeight.toFloat() / result.previewWidth.coerceAtLeast(1).toFloat()
+            gpuPipeline?.isFrontCamera =
+                (state.cameraFacing == Camera.CameraInfo.CAMERA_FACING_FRONT)
             views.adjustPreviewAspectRatio(result.previewWidth, result.previewHeight, state.isRatio16x9)
             zoomController.reset(animated = false)
         } catch (e: Exception) {

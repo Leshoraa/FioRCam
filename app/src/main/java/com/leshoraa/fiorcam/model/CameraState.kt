@@ -11,6 +11,18 @@ enum class CameraMode { VIDEO, PHOTO, PRO }
 
 enum class FlashMode { OFF, AUTO, ON }
 
+enum class EisMode(val label: String) {
+    OFF("EIS OFF"),
+    STANDARD("EIS ON"),
+    GYRO("GYRO")
+}
+
+enum class DeviceOrientation(val uiRotationDeg: Float, val isLandscape: Boolean) {
+    PORTRAIT(0f, false),
+    LANDSCAPE_LEFT(90f, true),
+    LANDSCAPE_RIGHT(-90f, true)
+}
+
 enum class VideoQuality(val label: String, val maxWidth: Int) {
     Q480P("480p 30", 640),
     Q720P("720p 30", 1280),
@@ -72,10 +84,11 @@ class CameraState {
     var whiteBalance: WhiteBalancePreset = WhiteBalancePreset.AUTO
 
     var cameraFacing: Int = Camera.CameraInfo.CAMERA_FACING_BACK
+    var deviceOrientation: DeviceOrientation = DeviceOrientation.PORTRAIT
     var isRatio16x9: Boolean = true
     var timerSeconds: Int = 0
     var isHdrEnabled: Boolean = false
-    var isEisEnabled: Boolean = true
+    var eisMode: EisMode = EisMode.STANDARD
     var isMonoFilter: Boolean = false
     var isAutoCompressEnabled: Boolean = true
 

@@ -54,9 +54,7 @@ class CameraEngine {
         val bestPicture = pickBestPictureSize(params.supportedPictureSizes, targetRatio)
         params.setPictureSize(bestPicture.width, bestPicture.height)
         params.jpegQuality = 95
-        params.setRotation(
-            if (state.cameraFacing == Camera.CameraInfo.CAMERA_FACING_FRONT) 270 else 90
-        )
+        params.setRotation(computeJpegRotation(state))
 
         params.setRecordingHint(state.mode == CameraMode.VIDEO)
         configurePreviewFpsRange(params)
@@ -100,13 +98,15 @@ class CameraEngine {
             }
 
             /*
-             * Apply EIS only in VIDEO mode. Enabling videoStabilization in
-             * PHOTO/PRO crops the preview stream while takePicture() still
-             * captures the full uncropped sensor, misaligning framing guides.
+             * Enable MTK hardware EIS only in VIDEO + STANDARD mode. PHOTO/PRO
+             * stay uncropped for 1:1 framing guides, and GYRO mode uses our
+             * OpenGL 200 Hz gyro stabilizer without double-cropping.
              */
             if (p.isVideoStabilizationSupported) {
-                p.videoStabilization = (state.mode == CameraMode.VIDEO && state.isEisEnabled)
+                p.videoStabilization =
+                    (state.mode == CameraMode.VIDEO && state.eisMode == EisMode.STANDARD)
             }
+            p.setRotation(computeJpegRotation(state))
 
             val wb = state.whiteBalance.cameraValue
             if (p.supportedWhiteBalance?.contains(wb) == true) {
@@ -213,6 +213,15 @@ class CameraEngine {
         } catch (_: Exception) {
         }
         camera = null
+    }
+
+    private fun computeJpegRotation(state: CameraState): Int {
+        val isFront = state.cameraFacing == Camera.CameraInfo.CAMERA_FACING_FRONT
+        return when (state.deviceOrientation) {
+            DeviceOrientation.PORTRAIT -> if (isFront) 270 else 90
+            DeviceOrientation.LANDSCAPE_LEFT -> if (isFront) 180 else 0
+            DeviceOrientation.LANDSCAPE_RIGHT -> if (isFront) 0 else 180
+        }
     }
 
     private fun configurePreviewFpsRange(params: Camera.Parameters) {

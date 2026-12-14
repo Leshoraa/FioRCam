@@ -23,6 +23,8 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.leshoraa.fiorcam.R
 import com.leshoraa.fiorcam.model.CameraMode
+import com.leshoraa.fiorcam.model.DeviceOrientation
+import com.leshoraa.fiorcam.model.EisMode
 import com.leshoraa.fiorcam.model.FlashMode
 import com.leshoraa.fiorcam.model.GuideMode
 import com.leshoraa.fiorcam.model.VideoQuality
@@ -372,12 +374,44 @@ class CameraViewHolder(private val activity: Activity) {
         btnFlip.animate().rotationBy(180f).setDuration(260L).withLayer().start()
     }
 
-    fun renderHdrEis(isHdrEnabled: Boolean, isEisEnabled: Boolean) {
+    fun renderHdrEis(isHdrEnabled: Boolean, eisMode: EisMode, isVideoMode: Boolean) {
         val white = ContextCompat.getColor(activity, R.color.fiored_white)
         val muted = ContextCompat.getColor(activity, R.color.fiored_muted)
         btnHdr.background = null
         btnHdr.setTextColor(if (isHdrEnabled) white else muted)
-        btnEis.setImageResource(if (isEisEnabled) R.drawable.ic_eis_on else R.drawable.ic_eis_off)
+        val eisIcon = when {
+            !isVideoMode || eisMode == EisMode.OFF -> R.drawable.ic_eis_off
+            eisMode == EisMode.GYRO -> R.drawable.ic_eis_gyro
+            else -> R.drawable.ic_eis_on
+        }
+        btnEis.setImageResource(eisIcon)
+    }
+
+    fun renderOrientation(orientation: DeviceOrientation, animated: Boolean = true) {
+        val targetDeg = orientation.uiRotationDeg
+        val ease = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+        val targets = listOf<View>(
+            btnFlash,
+            btnEis,
+            btnTimerWrap,
+            btnSettings,
+            btnFlip,
+            btnGallery,
+            btnZoom1x,
+            btnZoom2x
+        )
+        targets.forEach { v ->
+            if (animated) {
+                v.animate()
+                    .rotation(targetDeg)
+                    .setDuration(220L)
+                    .setInterpolator(ease)
+                    .withLayer()
+                    .start()
+            } else {
+                v.rotation = targetDeg
+            }
+        }
     }
 
     fun renderFlash(flashMode: FlashMode) {
@@ -400,8 +434,13 @@ class CameraViewHolder(private val activity: Activity) {
         }
     }
 
-    fun renderRatio(isRatio16x9: Boolean) {
-        btnRatio.text = if (isRatio16x9) "16:9" else "4:3"
+    fun renderRatio(isRatio16x9: Boolean, orientation: DeviceOrientation = DeviceOrientation.PORTRAIT) {
+        btnRatio.text = when {
+            isRatio16x9 && orientation.isLandscape -> "16:9"
+            isRatio16x9 -> "9:16"
+            orientation.isLandscape -> "4:3"
+            else -> "3:4"
+        }
     }
 
     fun renderQuality(label: String) {
