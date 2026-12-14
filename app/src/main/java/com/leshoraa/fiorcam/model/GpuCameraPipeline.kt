@@ -52,7 +52,7 @@ class GpuCameraPipeline(
 
     private val glThread = HandlerThread(
         "FioRCam-GL",
-        Process.THREAD_PRIORITY_DISPLAY
+        Process.THREAD_PRIORITY_URGENT_DISPLAY
     ).apply { start() }
     private val glHandler = Handler(glThread.looper)
 
