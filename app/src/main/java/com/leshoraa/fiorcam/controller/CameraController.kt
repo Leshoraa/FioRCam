@@ -109,6 +109,7 @@ class CameraController(
     }
 
     fun onResume() {
+        gpuPipeline?.resumeRendering()
         if (isSurfaceReady && hasPermissions() && !engine.isOpen) {
             openCamera()
         }
@@ -116,7 +117,9 @@ class CameraController(
 
     fun onPause() {
         cancelCountdown()
+        zoomController.cancelAnimations()
         if (state.isRecordingVideo) stopVideoRecording()
+        gpuPipeline?.pauseRendering()
         releaseCamera()
     }
 

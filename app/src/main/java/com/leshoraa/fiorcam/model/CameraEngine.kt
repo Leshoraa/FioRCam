@@ -58,7 +58,7 @@ class CameraEngine {
             if (state.cameraFacing == Camera.CameraInfo.CAMERA_FACING_FRONT) 270 else 90
         )
 
-        params.setRecordingHint(true)
+        params.setRecordingHint(state.mode == CameraMode.VIDEO)
         configurePreviewFpsRange(params)
         configureFocusMode(params)
 
